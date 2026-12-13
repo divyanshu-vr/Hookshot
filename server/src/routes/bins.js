@@ -24,6 +24,8 @@ router.get('/:id', (req, res) => {
 router.delete('/:id', async (req, res) => {
   await CapturedRequest.deleteMany({ binId: req.bin._id });
   await req.bin.deleteOne();
+  // Ends this bin's open streams, so other tabs reconnect, get a 404 and show "Disconnected".
+  events.emit(`${req.bin._id}:deleted`);
   res.status(204).end();
 });
 
@@ -47,8 +49,13 @@ router.get('/:id/stream', (req, res) => {
   });
 
   const send = (captured) => res.write(`data: ${JSON.stringify(captured)}\n\n`);
+  const end = () => res.end();
   events.on(binId, send);
-  res.on('close', () => events.off(binId, send));
+  events.on(`${binId}:deleted`, end);
+  res.on('close', () => {
+    events.off(binId, send);
+    events.off(`${binId}:deleted`, end);
+  });
 
   // An SSE comment: flushes the headers so the browser fires `open`, and tells tests the listener is in place.
   res.write(': connected\n\n');

@@ -178,3 +178,18 @@ test('streams captured requests live', { timeout: 10_000 }, async () => {
 
   await reader.cancel();
 });
+
+test('deleting a bin ends its open streams', { timeout: 10_000 }, async () => {
+  const { data: bin } = await createBin({});
+  const res = await fetch(`${base}/api/bins/${bin._id}/stream`);
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+
+  // Wait for ': connected', so the delete happens after the stream's listeners are in place.
+  let text = '';
+  while (!text.includes('\n\n')) text += decoder.decode((await reader.read()).value, { stream: true });
+
+  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE' })).status, 204);
+  // Finishes only when the server ends the stream; otherwise the timeout fails the test.
+  while (!(await reader.read()).done);
+});

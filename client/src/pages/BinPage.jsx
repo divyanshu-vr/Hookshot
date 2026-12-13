@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { forgetBin, rememberBin } from '../myBins.js';
@@ -20,6 +20,7 @@ export default function BinPage() {
   const [status, setStatus] = useState('reconnecting');
   const [error, setError] = useState('');
   const [copied, setCopied] = useState(false);
+  const sendTestButton = useRef(null);
 
   useEffect(() => {
     // StrictMode runs effects twice in development, so the first run must be fully undone.
@@ -120,6 +121,8 @@ export default function BinPage() {
       () => {
         setRequests([]);
         setSelectedId(null);
+        // Clear requests is about to be disabled, which would drop keyboard focus to the page.
+        sendTestButton.current.focus();
       },
       (err) => setError(err.message),
     );
@@ -154,7 +157,7 @@ export default function BinPage() {
           <button type="button" onClick={copyUrl}>
             {copied ? 'Copied' : 'Copy'}
           </button>
-          <button type="button" onClick={sendTestRequest}>
+          <button type="button" ref={sendTestButton} onClick={sendTestRequest}>
             Send test request
           </button>
         </div>

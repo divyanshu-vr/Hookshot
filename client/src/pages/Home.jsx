@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.js';
+import { startDemo } from '../demo.js';
 
 export default function Home() {
   const navigate = useNavigate();
@@ -38,12 +39,24 @@ export default function Home() {
     );
   }
 
+  function watchDemo() {
+    setError('');
+    setCreating(true);
+    startDemo(true).catch((err) => {
+      setError(err.message);
+      setCreating(false);
+    });
+  }
+
   return (
     <main className="page narrow">
       <h1>Hookshot</h1>
       <p>
         A bin is a private URL that records every HTTP request sent to it, so you can see exactly
-        what a service sends before your own endpoint exists.
+        what a service sends before your own endpoint exists.{' '}
+        <button type="button" className="link-button" onClick={watchDemo} disabled={creating}>
+          Watch a live demo
+        </button>
       </p>
 
       <form className="card create-form" onSubmit={createBin}>

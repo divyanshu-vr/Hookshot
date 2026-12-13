@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { api } from '../api.js';
 import { mergeRequests } from '../mergeRequests.js';
 import { toCurl } from '../toCurl.js';
 import RequestDetail from '../components/RequestDetail.jsx';
 import ReplySettings from '../components/ReplySettings.jsx';
+import DemoPanel from '../components/DemoPanel.jsx';
 
 const STATUS_TEXT = {
   live: 'Live',
@@ -24,6 +25,12 @@ export default function BinPage() {
   const [copied, setCopied] = useState('');
   const [filter, setFilter] = useState('');
   const sendTestButton = useRef(null);
+  // ?demo is set by "Watch a live demo". Read once, then removed from the URL, so a reload does not replay it.
+  const [searchParams] = useSearchParams();
+  const [demo] = useState(searchParams.has('demo'));
+  useEffect(() => {
+    if (demo) navigate('.', { replace: true });
+  }, [demo, navigate]);
 
   useEffect(() => {
     // StrictMode runs effects twice in development, so the first run must be fully undone.
@@ -167,6 +174,8 @@ export default function BinPage() {
           {STATUS_TEXT[status]}
         </span>
       </header>
+
+      {demo && <DemoPanel binId={id} onBinChange={setBin} onError={setError} />}
 
       <section className="card">
         <label htmlFor="capture-url">Send any HTTP request to this URL</label>

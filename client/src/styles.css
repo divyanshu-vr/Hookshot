@@ -155,6 +155,72 @@ pre {
   font-size: 0.875rem;
 }
 
+.link-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.link-button:hover:not(:disabled) {
+  background: none;
+}
+
+/* Live demo */
+
+.demo-invite {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.demo-invite p {
+  margin: 0;
+}
+
+.demo {
+  border-left: 3px solid var(--accent);
+}
+
+.demo h2 {
+  margin: 8px 0 4px;
+}
+
+.demo p {
+  margin: 0;
+}
+
+.demo-progress {
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--accent);
+}
+
+.demo-bar {
+  height: 3px;
+  margin-top: 8px;
+  background: var(--border);
+}
+
+.demo-bar div {
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.4s ease;
+}
+
+.demo .demo-result {
+  margin-top: 8px;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+}
+
 /* Top bar */
 
 .site-header {
@@ -352,6 +418,25 @@ pre {
 
 .request-list li + li {
   border-top: 1px solid var(--border);
+}
+
+/* A new row (React mounts one per new request) flashes the accent colour, so a live arrival is easy to see. */
+.request-list li {
+  animation: arrive 1.5s ease-out;
+}
+
+@keyframes arrive {
+  from {
+    background: color-mix(in srgb, var(--accent) 22%, transparent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .request-list li,
+  .demo-bar div {
+    animation: none;
+    transition: none;
+  }
 }
 
 /* One row per request: a fixed-width method column, so every URL starts at the same place. */

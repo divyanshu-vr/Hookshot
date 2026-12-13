@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
+import { startDemo } from '../demo.js';
 
 export default function AuthPage({ mode }) {
   const signup = mode === 'signup';
@@ -28,8 +29,26 @@ export default function AuthPage({ mode }) {
     );
   }
 
+  function watchDemo() {
+    setError('');
+    setSubmitting(true);
+    startDemo(false).catch((err) => {
+      setError(err.message);
+      setSubmitting(false);
+    });
+  }
+
   return (
     <main className="page narrow">
+      <section className="card demo-invite">
+        <p>
+          <strong>Just looking?</strong> Watch Hookshot capture real requests live, with no sign-up.
+        </p>
+        <button type="button" onClick={watchDemo} disabled={submitting}>
+          Watch a live demo
+        </button>
+      </section>
+
       <h1>{signup ? 'Create an account' : 'Log in'}</h1>
 
       {/* These attributes help the user and password managers; the server does the real checks. */}

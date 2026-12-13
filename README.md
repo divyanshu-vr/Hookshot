@@ -25,6 +25,7 @@ Hookshot gives you a **bin** with a private URL. Any HTTP request sent to that U
 - **Clear requests** empties a bin. **Delete bin** removes it and its requests after a confirmation, and other tabs showing that bin switch to "Disconnected".
 - Old data deletes itself: requests after 1 day, bins after 7 days.
 - The home page lists your bins, newest first. A bin that no longer exists, or belongs to someone else, shows "Bin not found or expired".
+- **Watch a live demo:** one click, no sign-up, and the app shows itself working on seven real-world requests, narrated step by step.
 - Follows the system's light or dark setting, and works with the keyboard alone.
 - Ready to run on one server: per-IP rate limits, at most 20 bins per account, security headers, and Express serving the built client in production.
 
@@ -38,7 +39,7 @@ npm run server     # terminal 1: the API on http://localhost:4000
 npm run client     # terminal 2: the app on http://localhost:5173
 ```
 
-1. Open http://localhost:5173, type a name if you like, and click **Create bin**.
+1. Open http://localhost:5173 and sign up with any email and a password of at least 8 characters. Type a bin name if you like, and click **Create bin**.
 2. Click **Send test request**, or run the curl command shown on the page:
 
    ```sh
@@ -48,6 +49,62 @@ npm run client     # terminal 2: the app on http://localhost:5173
    In Windows PowerShell, `curl` is an alias for something else: type `curl.exe`.
 
 3. The request appears at the top of the list. Click it to see everything that was sent.
+
+## What you can use it for
+
+- **See what a service sends before you write the code that receives it.** Point a payment provider, GitHub, a form builder or any other webhook sender at a bin, and you get the exact headers and body to build your handler against, instead of guessing from the documentation.
+- **Check what your own app sends.** Point your app's outgoing webhook or API call at a bin to confirm the URL, the `Authorization` header, a signature header or the JSON shape.
+- **Test how a sender handles failure.** Set the bin's reply to `500` or `503` and watch what the sender does next: whether it tries again, how soon, and whether anything in the request changes.
+- **Fake a simple API that does not exist yet.** Set the reply to the JSON your backend expects, and it can call the bin while the real API is still being built. Every path gets the same reply, and a web page on another site cannot read it (the capture URL sends no CORS headers).
+- **See what a browser really submits.** Set an HTML form's `action` to a bin URL to see the exact fields and encoding it sends.
+- **Replay a real request while building your handler.** **Copy as curl** gives you the captured request as a command. Change its URL to your own local endpoint and send it as often as you like.
+
+A service on the internet cannot reach `localhost`. To receive its webhooks, deploy Hookshot (see [In production](#in-production)), or expose port 4000 with a tunnel such as ngrok (`ngrok http 4000`) and give the service `https://<tunnel host>/h/<bin id>`. Some tools forward to your machine themselves: with a Stripe account, the Stripe CLI's `stripe listen --forward-to localhost:5173/h/<bin id>`, then `stripe trigger payment_intent.succeeded`, sends real Stripe test events to a bin.
+
+## A five-minute demo
+
+**The hands-off version:** click **Watch a live demo** on the login page. With no sign-up, it creates a throwaway account and a bin, then plays seven narrated steps in about 40 seconds: a GitHub-style push event, a payment confirmation, a contact form, a sensor streaming five readings, and an endpoint that fails with `503` until the sender's retry gets `200`. Every request is real: it goes through the server, into MongoDB and back to the page over the live stream. Logged in, the same button is on the home page.
+
+**The presented version:** run the commands in a bash terminal (on Windows, Git Bash), with both servers running. Each step has a line to say.
+
+1. **Sign up and create a bin** named "Stripe payments".
+   *The capture URL is public, because webhook senders never log in, but only you can read what it captures.*
+2. **Click Send test request.** It appears at the top of the list at once.
+   *Nothing polls: the server pushes each request to the page over Server-Sent Events.*
+3. **Send a realistic payment webhook.** Copy the bin URL from the page first.
+
+   ```sh
+   BIN=http://localhost:5173/h/<bin id>
+   curl -X POST "$BIN/webhooks/stripe" \
+     -H "Content-Type: application/json" \
+     -H "Stripe-Signature: t=1700000000,v1=demo" \
+     -d '{"id":"evt_demo","type":"payment_intent.succeeded","data":{"object":{"amount":2000,"currency":"usd"}}}'
+   ```
+
+   *Here are the headers, including the signature a real handler must check, and the JSON body, indented.*
+4. **Send what a form would send.**
+
+   ```sh
+   curl -X POST "$BIN/signup-form?ref=demo" -d "email=ada@example.com&plan=pro"
+   ```
+
+   *The query string has its own table; the body is shown exactly as sent, form-encoded.*
+5. **Change the reply.** Open **Reply**, set the status to `503` and the body to `{"error":"try again later"}`, and click **Save reply**. Then:
+
+   ```sh
+   curl -i -X POST "$BIN/webhooks/stripe" -d '{}'
+   ```
+
+   *The sender now gets `503` and that body, so you can see how a service reacts when your endpoint is down. The request was still captured.*
+6. **Type `stripe` in the filter box.** Only the matching requests stay in the list.
+7. **On the payment webhook, click Copy as curl (bash)** and paste the command into the terminal. An identical request arrives.
+   *Change the URL in that command to your own endpoint, and you can replay a real webhook as often as you like while you build the handler.*
+8. **Delete one request, then click Clear requests.**
+9. **In a private window, sign up as someone else, then paste the bin's page URL** (`/b/<bin id>`): it shows "Bin not found or expired".
+   *Another user's bin gets the same answer as a missing one, so its existence is not even confirmed.*
+10. **Click Delete bin** and confirm. You are back on the home page, and the bin is gone.
+
+Set the reply back to `200` with an empty body if you keep the bin.
 
 ## Technologies
 
@@ -138,6 +195,7 @@ client/
     api.js                     the one fetch wrapper for the JSON API
     auth.jsx                   the logged-in user, and the redirects to and from /login
     mergeRequests.js           merges request lists, newest first, no duplicates
+    demo.js                    the live demo: a throwaway account and bin, and the steps it plays
     toCurl.js                  builds a safely quoted bash curl command from a captured request
     pages/Home.jsx             create a bin; list the bins opened here
     pages/BinPage.jsx          capture URL, live list and actions for one bin
@@ -145,6 +203,7 @@ client/
     components/RequestDetail.jsx  everything about one captured request
     components/Header.jsx      the top bar: app name, the logged-in email and the Log out button
     components/ReplySettings.jsx  the status and body a bin replies with
+    components/DemoPanel.jsx   plays the demo's steps on the bin page and narrates them
     styles.css                 the one stylesheet
   test/mergeRequests.test.js   tests for the merge helper
   test/toCurl.test.js          tests for the curl builder, including its quoting
@@ -380,6 +439,8 @@ Accounts checklist:
 
 - The capture URL is public by design: anyone who has it can send requests to the bin, but only the owner can read what it captured. Do not send real secrets to a bin.
 - No email verification or password reset: both need an email service.
+- Each **Watch a live demo** from a logged-out browser creates a `demo-…@example.com` account. Its session, bin and requests expire, but the account itself stays in the database; the signup rate limit caps how fast they can pile up.
+- The demo sends its requests from the visitor's browser, so they also carry the browser's own headers (`user-agent`, `origin`, `sec-*`), and the demo's `503` step shows as a failed request in the browser console.
 - Signing up reveals whether an email is already registered (the `409`).
 - Anyone who knows an email can trigger its 15-minute lockout.
 - Parallel failed logins can be undercounted by a few: the counter is read, then saved, rather than incremented atomically.

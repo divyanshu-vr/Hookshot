@@ -1,43 +1,27 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
-import mongoose from 'mongoose';
-import app from '../src/app.js';
-import Bin from '../src/models/Bin.js';
 import CapturedRequest from '../src/models/CapturedRequest.js';
 import { MAX_REQUESTS_PER_BIN } from '../src/routes/capture.js';
+import { base, setup, signUp, teardown } from './helpers.js';
 
 const ID_PATTERN = /^[\w-]{12}$/;
-const binIds = [];
-let server;
-let base;
+// The signed-up user every test acts as. Capture calls never send it: webhook senders do not log in.
+let cookie;
 
+// One hook, not two: top-level before hooks start at once, without waiting for each other.
 before(async () => {
-  await mongoose.connect(process.env.MONGODB_TEST_URI || 'mongodb://127.0.0.1:27017/hookshot_test');
-  server = app.listen(0);
-  await once(server, 'listening');
-  base = `http://localhost:${server.address().port}`;
+  await setup();
+  ({ cookie } = await signUp());
 });
-
-after(async () => {
-  // Delete only what these tests created: the database may hold other data.
-  await CapturedRequest.deleteMany({ binId: { $in: binIds } });
-  await Bin.deleteMany({ _id: { $in: binIds } });
-  // Open streams keep sockets alive, so the process would hang without this.
-  server.closeAllConnections();
-  server.close();
-  await mongoose.disconnect();
-});
+after(teardown);
 
 async function createBin(body) {
   const res = await fetch(`${base}/api/bins`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: JSON.stringify(body),
   });
-  const data = await res.json();
-  if (res.status === 201) binIds.push(data._id);
-  return { status: res.status, data };
+  return { status: res.status, data: await res.json() };
 }
 
 test('captures method, path, query, headers and the raw body', async () => {
@@ -53,7 +37,7 @@ test('captures method, path, query, headers and the raw body', async () => {
   });
   assert.equal(res.status, 200);
 
-  const requests = await (await fetch(`${base}/api/bins/${bin._id}/requests`)).json();
+  const requests = await (await fetch(`${base}/api/bins/${bin._id}/requests`, { headers: { Cookie: cookie } })).json();
   assert.equal(requests.length, 1);
   const [captured] = requests;
   assert.equal(captured.method, 'POST');
@@ -69,7 +53,7 @@ test('stores requests without a body, newest first', async () => {
   assert.equal((await fetch(`${base}/h/${bin._id}`)).status, 200);
   assert.equal((await fetch(`${base}/h/${bin._id}/second`, { method: 'DELETE' })).status, 200);
 
-  const requests = await (await fetch(`${base}/api/bins/${bin._id}/requests`)).json();
+  const requests = await (await fetch(`${base}/api/bins/${bin._id}/requests`, { headers: { Cookie: cookie } })).json();
   assert.deepEqual(
     requests.map((r) => [r.method, r.url, r.body]),
     [
@@ -82,7 +66,7 @@ test('stores requests without a body, newest first', async () => {
 test('unknown bins and routes return 404 with the security headers', async () => {
   const responses = await Promise.all([
     fetch(`${base}/h/nosuchbin123`, { method: 'POST', body: 'x' }),
-    fetch(`${base}/api/bins/nosuchbin123`),
+    fetch(`${base}/api/bins/nosuchbin123`, { headers: { Cookie: cookie } }),
     fetch(`${base}/api/nope`),
   ]);
   for (const res of responses) {
@@ -102,7 +86,7 @@ test('rejects bad names, malformed JSON and oversized bodies', async () => {
 
   const malformed = await fetch(`${base}/api/bins`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', Cookie: cookie },
     body: '{not json',
   });
   assert.equal(malformed.status, 400);
@@ -128,7 +112,8 @@ test('refuses captures when a bin is full, until it is cleared', async () => {
   );
 
   assert.equal((await fetch(`${base}/h/${bin._id}`)).status, 429);
-  assert.equal((await fetch(`${base}/api/bins/${bin._id}/requests`, { method: 'DELETE' })).status, 204);
+  const clear = await fetch(`${base}/api/bins/${bin._id}/requests`, { method: 'DELETE', headers: { Cookie: cookie } });
+  assert.equal(clear.status, 204);
   assert.equal((await fetch(`${base}/h/${bin._id}`)).status, 200);
 });
 
@@ -136,15 +121,15 @@ test('deleting a bin deletes its requests', async () => {
   const { data: bin } = await createBin({});
   assert.equal((await fetch(`${base}/h/${bin._id}`)).status, 200);
 
-  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE' })).status, 204);
-  assert.equal((await fetch(`${base}/api/bins/${bin._id}`)).status, 404);
+  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE', headers: { Cookie: cookie } })).status, 204);
+  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { headers: { Cookie: cookie } })).status, 404);
   assert.equal(await CapturedRequest.countDocuments({ binId: bin._id }), 0);
 });
 
 // The timeout turns a missing event into a failure instead of a hang.
 test('streams captured requests live', { timeout: 10_000 }, async () => {
   const { data: bin } = await createBin({});
-  const res = await fetch(`${base}/api/bins/${bin._id}/stream`);
+  const res = await fetch(`${base}/api/bins/${bin._id}/stream`, { headers: { Cookie: cookie } });
   assert.equal(res.status, 200);
   assert.equal(res.headers.get('content-type'), 'text/event-stream');
 
@@ -181,7 +166,7 @@ test('streams captured requests live', { timeout: 10_000 }, async () => {
 
 test('deleting a bin ends its open streams', { timeout: 10_000 }, async () => {
   const { data: bin } = await createBin({});
-  const res = await fetch(`${base}/api/bins/${bin._id}/stream`);
+  const res = await fetch(`${base}/api/bins/${bin._id}/stream`, { headers: { Cookie: cookie } });
   const reader = res.body.getReader();
   const decoder = new TextDecoder();
 
@@ -189,7 +174,7 @@ test('deleting a bin ends its open streams', { timeout: 10_000 }, async () => {
   let text = '';
   while (!text.includes('\n\n')) text += decoder.decode((await reader.read()).value, { stream: true });
 
-  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE' })).status, 204);
+  assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE', headers: { Cookie: cookie } })).status, 204);
   // Finishes only when the server ends the stream; otherwise the timeout fails the test.
   while (!(await reader.read()).done);
 });

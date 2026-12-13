@@ -16,6 +16,11 @@ export function errorHandler(err, req, res, next) {
     return res.status(err.status).json({ error: err.message });
   }
 
+  // A unique-index violation. The only unique field a client can collide on is the email.
+  if (err.code === 11000) {
+    return res.status(409).json({ error: 'An account with this email already exists' });
+  }
+
   console.error(err);
   res.status(500).json({ error: 'Something went wrong on the server' });
 }

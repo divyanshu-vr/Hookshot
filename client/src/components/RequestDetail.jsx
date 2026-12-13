@@ -1,5 +1,6 @@
 // Everything here was sent by a stranger: render it only as text, never as HTML, href, src or style.
-export default function RequestDetail({ request }) {
+// children: the buttons that act on this request, drawn beside its heading.
+export default function RequestDetail({ request, children }) {
   // 'http://x' + url, not new URL(url, base): a path starting with // would be read as a host name.
   const url = new URL('http://x' + request.url);
   const query = [...url.searchParams];
@@ -8,10 +9,13 @@ export default function RequestDetail({ request }) {
 
   return (
     <article className="card detail">
-      <h2>
-        <span className={`method method-${request.method.toLowerCase()}`}>{request.method}</span>{' '}
-        <span className="request-url">{url.pathname}</span>
-      </h2>
+      <div className="detail-head">
+        <h2>
+          <span className={`method method-${request.method.toLowerCase()}`}>{request.method}</span>{' '}
+          <span className="request-url">{url.pathname}</span>
+        </h2>
+        {children}
+      </div>
       <p className="muted">
         {new Date(request.createdAt).toLocaleString()} from {request.ip}
       </p>

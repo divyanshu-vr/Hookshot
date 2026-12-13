@@ -122,6 +122,30 @@ pre {
   border-radius: 6px;
 }
 
+/* Header */
+
+.site-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 12px;
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 12px 16px 0;
+}
+
+/* Log in and sign up */
+
+.auth-form {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-form p {
+  margin: 0;
+}
+
 /* Home */
 
 .create-form {

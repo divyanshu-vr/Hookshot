@@ -11,6 +11,8 @@ export async function api(path, { method = 'GET', body } = {}) {
   // A failed proxy may answer with HTML instead of JSON.
   const data = await res.json().catch(() => null);
   if (!res.ok) {
+    // The session has ended (expired, or logged out in another tab). Auth routes report their own 401s.
+    if (res.status === 401 && !path.startsWith('/auth/')) window.location.assign('/login');
     const error = new Error(data?.error ?? `Request failed (${res.status})`);
     error.status = res.status;
     throw error;

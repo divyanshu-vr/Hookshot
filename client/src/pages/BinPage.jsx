@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
-import { forgetBin, rememberBin } from '../myBins.js';
 import { mergeRequests } from '../mergeRequests.js';
 import RequestDetail from '../components/RequestDetail.jsx';
 
@@ -31,7 +30,6 @@ export default function BinPage() {
       (loaded) => {
         if (cancelled) return;
         setBin(loaded);
-        rememberBin(loaded);
 
         source = new EventSource(`/api/bins/${id}/stream`);
         source.onopen = () => {
@@ -55,9 +53,7 @@ export default function BinPage() {
         };
       },
       (err) => {
-        if (cancelled) return;
-        if (err.status === 404) forgetBin(id);
-        setError(err.message);
+        if (!cancelled) setError(err.message);
       },
     );
 
@@ -132,10 +128,7 @@ export default function BinPage() {
     setError('');
     if (!window.confirm('Delete this bin and everything it captured?')) return;
     api(`/bins/${id}`, { method: 'DELETE' }).then(
-      () => {
-        forgetBin(id);
-        navigate('/');
-      },
+      () => navigate('/'),
       (err) => setError(err.message),
     );
   }

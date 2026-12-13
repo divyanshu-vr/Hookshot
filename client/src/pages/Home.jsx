@@ -1,14 +1,29 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { api } from '../api.js';
-import { loadBins } from '../myBins.js';
 
 export default function Home() {
   const navigate = useNavigate();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
   const [error, setError] = useState('');
-  const [bins] = useState(loadBins);
+  const [bins, setBins] = useState([]);
+
+  useEffect(() => {
+    // StrictMode runs effects twice in development, so the first run's answer must be ignored.
+    let cancelled = false;
+    api('/bins').then(
+      (list) => {
+        if (!cancelled) setBins(list);
+      },
+      (err) => {
+        if (!cancelled) setError(err.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   function createBin(event) {
     event.preventDefault();
@@ -55,12 +70,12 @@ export default function Home() {
 
       {bins.length > 0 && (
         <section>
-          <h2>Bins opened in this browser</h2>
+          <h2>Your bins</h2>
           <ul className="bin-list">
             {bins.map((bin) => (
-              <li key={bin.id}>
-                <Link to={`/b/${bin.id}`}>
-                  {bin.name || 'Untitled bin'} <code>{bin.id}</code>
+              <li key={bin._id}>
+                <Link to={`/b/${bin._id}`}>
+                  {bin.name || 'Untitled bin'} <code>{bin._id}</code>
                 </Link>
               </li>
             ))}

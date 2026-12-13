@@ -6,22 +6,33 @@ import { base, setup, signUp, teardown } from './helpers.js';
 
 const ID_PATTERN = /^[\w-]{12}$/;
 // The signed-up user every test acts as. Capture calls never send it: webhook senders do not log in.
+let user;
 let cookie;
 
 // One hook, not two: top-level before hooks start at once, without waiting for each other.
 before(async () => {
   await setup();
-  ({ cookie } = await signUp());
+  ({ user, cookie } = await signUp());
 });
 after(teardown);
 
-async function createBin(body) {
+async function createBin(body, as = cookie) {
   const res = await fetch(`${base}/api/bins`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Cookie: cookie },
+    headers: { 'Content-Type': 'application/json', Cookie: as },
     body: JSON.stringify(body),
   });
   return { status: res.status, data: await res.json() };
+}
+
+// Reads until ': connected', so whatever the test does next happens after the stream's listeners are in place.
+async function openStream(binId, as = cookie) {
+  const res = await fetch(`${base}/api/bins/${binId}/stream`, { headers: { Cookie: as } });
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  while (!text.includes('\n\n')) text += decoder.decode((await reader.read()).value, { stream: true });
+  return reader;
 }
 
 test('captures method, path, query, headers and the raw body', async () => {
@@ -166,15 +177,64 @@ test('streams captured requests live', { timeout: 10_000 }, async () => {
 
 test('deleting a bin ends its open streams', { timeout: 10_000 }, async () => {
   const { data: bin } = await createBin({});
-  const res = await fetch(`${base}/api/bins/${bin._id}/stream`, { headers: { Cookie: cookie } });
-  const reader = res.body.getReader();
-  const decoder = new TextDecoder();
-
-  // Wait for ': connected', so the delete happens after the stream's listeners are in place.
-  let text = '';
-  while (!text.includes('\n\n')) text += decoder.decode((await reader.read()).value, { stream: true });
+  const reader = await openStream(bin._id);
 
   assert.equal((await fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE', headers: { Cookie: cookie } })).status, 204);
   // Finishes only when the server ends the stream; otherwise the timeout fails the test.
   while (!(await reader.read()).done);
+});
+
+test('logging out ends the open streams of that user', { timeout: 10_000 }, async () => {
+  // Its own user, so logging out does not end the session the other tests use.
+  const { cookie: own } = await signUp();
+  const { data: bin } = await createBin({}, own);
+  const reader = await openStream(bin._id, own);
+
+  assert.equal((await fetch(`${base}/api/auth/logout`, { method: 'POST', headers: { Cookie: own } })).status, 204);
+  while (!(await reader.read()).done);
+});
+
+test('every bins route needs a login', async () => {
+  const { data: bin } = await createBin({});
+  const responses = await Promise.all([
+    fetch(`${base}/api/bins`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' }),
+    fetch(`${base}/api/bins`),
+    fetch(`${base}/api/bins/${bin._id}`),
+    fetch(`${base}/api/bins/${bin._id}/stream`),
+  ]);
+  for (const res of responses) {
+    assert.equal(res.status, 401);
+    assert.deepEqual(await res.json(), { error: 'Please log in' });
+  }
+});
+
+test("another user's bin answers 404 everywhere and is left untouched", async () => {
+  const { data: bin } = await createBin({ name: 'A' });
+  assert.equal((await fetch(`${base}/h/${bin._id}`)).status, 200);
+
+  const { cookie: other } = await signUp();
+  const asOther = { headers: { Cookie: other } };
+  const responses = await Promise.all([
+    fetch(`${base}/api/bins/${bin._id}`, asOther),
+    fetch(`${base}/api/bins/${bin._id}`, { method: 'DELETE', ...asOther }),
+    fetch(`${base}/api/bins/${bin._id}/requests`, asOther),
+    fetch(`${base}/api/bins/${bin._id}/requests`, { method: 'DELETE', ...asOther }),
+    fetch(`${base}/api/bins/${bin._id}/stream`, asOther),
+  ]);
+  for (const res of responses) {
+    assert.equal(res.status, 404);
+    assert.deepEqual(await res.json(), { error: 'Bin not found or expired' });
+  }
+  assert.deepEqual(await (await fetch(`${base}/api/bins`, asOther)).json(), []);
+
+  const mine = await (await fetch(`${base}/api/bins`, { headers: { Cookie: cookie } })).json();
+  assert.ok(mine.some((b) => b._id === bin._id));
+  assert.equal(await CapturedRequest.countDocuments({ binId: bin._id }), 1);
+});
+
+test('ignores an owner chosen by the client', async () => {
+  const { user: other } = await signUp();
+  const { status, data: bin } = await createBin({ name: 'x', owner: other.id });
+  assert.equal(status, 201);
+  assert.equal(bin.owner, user.id);
 });

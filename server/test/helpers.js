@@ -34,15 +34,18 @@ export async function teardown() {
   await mongoose.disconnect();
 }
 
+export const PASSWORD = 'correct-horse-1';
+
 // Node's fetch keeps no cookies, so the session cookie is returned for the tests to send back.
-export async function signUp() {
+export async function signUp(email = `test-${randomUUID()}@example.com`) {
   const res = await fetch(`${base}/api/auth/signup`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: `test-${randomUUID()}@example.com`, password: 'correct-horse-1' }),
+    body: JSON.stringify({ email, password: PASSWORD }),
   });
   if (res.status !== 201) throw new Error(`Signup failed with ${res.status}`);
   const { user } = await res.json();
   userIds.push(user.id);
-  return { user, cookie: res.headers.getSetCookie()[0].split(';')[0] };
+  const setCookie = res.headers.getSetCookie()[0];
+  return { user, cookie: setCookie.split(';')[0], setCookie };
 }

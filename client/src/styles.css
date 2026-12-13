@@ -1,15 +1,16 @@
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#f6f7f9, #111418);
-  --surface: light-dark(#ffffff, #1a1e24);
-  --border: light-dark(#d9dde3, #2e343d);
-  --text: light-dark(#1b1f24, #e6e9ee);
-  --muted: light-dark(#5f6b7a, #9aa5b4);
-  --accent: light-dark(#2457d6, #7aa2ff);
-  --danger: light-dark(#c62828, #ff7b72);
-  --amber: light-dark(#9a5b00, #e3b341);
-  --green: light-dark(#1a7f37, #56d364);
+  --bg: light-dark(#ffffff, #101214);
+  --surface: light-dark(#f6f6f4, #181b1e);
+  --border: light-dark(#e1e1dc, #2b2f34);
+  --text: light-dark(#1c1d1f, #e8e8e5);
+  --muted: light-dark(#66696e, #9b9fa5);
+  --accent: light-dark(#0b6e69, #4fc7bd);
+  --danger: light-dark(#b42318, #f97066);
+  --amber: light-dark(#8a5a00, #e5b13a);
+  --green: light-dark(#18794e, #4cc38a);
   --mono: ui-monospace, 'Cascadia Code', Consolas, monospace;
+  --radius: 4px;
 }
 
 * {
@@ -21,11 +22,25 @@ body {
   background: var(--bg);
   color: var(--text);
   font-family: system-ui, sans-serif;
+  font-size: 15px;
   line-height: 1.5;
+}
+
+h1 {
+  margin: 0 0 16px;
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+h2 {
+  font-size: 1rem;
+  font-weight: 650;
 }
 
 a {
   color: var(--accent);
+  text-underline-offset: 2px;
 }
 
 code,
@@ -37,7 +52,7 @@ pre,
 .page {
   max-width: 1100px;
   margin: 0 auto;
-  padding: 24px 16px;
+  padding: 32px 20px;
 }
 
 .page.narrow {
@@ -45,36 +60,54 @@ pre,
 }
 
 .card {
-  background: var(--surface);
+  background: var(--bg);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
   padding: 16px;
   margin-bottom: 16px;
 }
 
 input,
+textarea,
 button {
   font: inherit;
-  padding: 8px 12px;
+  padding: 7px 12px;
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
   color: var(--text);
 }
 
-input {
+input,
+textarea {
   min-width: 0;
-  background: var(--bg);
+  background: var(--surface);
+}
+
+textarea {
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  resize: vertical;
 }
 
 button {
-  background: var(--surface);
+  background: var(--bg);
   cursor: pointer;
 }
 
+button:hover:not(:disabled) {
+  background: var(--surface);
+}
+
+/* The one main action on a page: solid, in the text colour, so it works in light and dark. */
 button[type='submit'] {
-  background: var(--accent);
-  border-color: var(--accent);
+  background: var(--text);
+  border-color: var(--text);
   color: var(--bg);
+}
+
+button[type='submit']:hover:not(:disabled) {
+  background: var(--text);
+  opacity: 0.85;
 }
 
 button:disabled {
@@ -84,7 +117,6 @@ button:disabled {
 
 button.danger {
   color: var(--danger);
-  border-color: var(--danger);
 }
 
 :focus-visible {
@@ -117,22 +149,30 @@ pre {
   overflow-wrap: anywhere;
   margin: 12px 0 0;
   padding: 12px;
-  background: var(--bg);
+  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: var(--radius);
+  font-size: 0.875rem;
 }
 
-/* Header */
+/* Top bar */
 
 .site-header {
   display: flex;
   flex-wrap: wrap;
-  justify-content: flex-end;
   align-items: center;
   gap: 12px;
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 12px 16px 0;
+  /* The side padding lines the bar's contents up with the 1100px page column below it. */
+  padding: 10px max(20px, calc((100% - 1100px) / 2 + 20px));
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  margin-right: auto;
+  color: var(--text);
+  font-family: var(--mono);
+  font-weight: 700;
+  text-decoration: none;
 }
 
 /* Log in and sign up */
@@ -144,6 +184,10 @@ pre {
 
 .auth-form p {
   margin: 0;
+}
+
+.auth-form button {
+  margin-top: 8px;
 }
 
 /* Home */
@@ -159,34 +203,66 @@ pre {
 
 .bin-list {
   list-style: none;
+  margin: 0;
   padding: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
 }
 
-.bin-list li {
-  margin-bottom: 8px;
+.bin-list li + li {
+  border-top: 1px solid var(--border);
+}
+
+.bin-list a {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  color: var(--text);
+  text-decoration: none;
+}
+
+.bin-list a:hover {
+  background: var(--surface);
 }
 
 .bin-list code {
-  margin-left: 8px;
   color: var(--muted);
+  font-size: 0.875rem;
 }
 
 /* Bin page */
 
+.back-link {
+  font-size: 0.875rem;
+}
+
 .bin-header {
   display: flex;
   flex-wrap: wrap;
-  align-items: baseline;
-  gap: 16px;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0 16px;
 }
 
 .bin-header h1 {
-  flex: 1;
-  margin: 8px 0;
+  margin: 0;
 }
 
 .status {
+  font-size: 0.875rem;
   font-weight: 600;
+}
+
+/* A dot in the status colour, before the word. */
+.status::before {
+  content: '';
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+  background: currentColor;
 }
 
 .status-live {
@@ -208,22 +284,42 @@ pre {
   margin-top: 8px;
 }
 
+/* Grows to fill the row, and drops to its own line when narrower than 260px. */
 .url-row input {
-  flex: 1;
+  flex: 1 1 260px;
   font-family: var(--mono);
+}
+
+.reply summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.reply-form {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.reply-form input {
+  width: 8em;
+}
+
+.reply-form p {
+  margin: 0;
+  font-size: 0.875rem;
 }
 
 .toolbar {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-bottom: 16px;
+  margin: 24px 0 12px;
 }
 
 .toolbar h2 {
   flex: 1;
   margin: 0;
-  font-size: 1.1rem;
 }
 
 .panes {
@@ -239,27 +335,33 @@ pre {
   }
 }
 
+.list-pane input {
+  width: 100%;
+  margin-bottom: 8px;
+}
+
 .request-list {
   list-style: none;
   margin: 0;
   padding: 0;
   max-height: 70vh;
   overflow-y: auto;
-  background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--radius);
 }
 
 .request-list li + li {
   border-top: 1px solid var(--border);
 }
 
+/* One row per request: a fixed-width method column, so every URL starts at the same place. */
 .request-list button {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 2px 8px;
+  grid-template-columns: 4.5em 1fr auto;
+  align-items: baseline;
+  gap: 8px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 9px 12px;
   text-align: left;
   background: none;
   border: 0;
@@ -267,22 +369,24 @@ pre {
 }
 
 .request-list button[aria-current='true'] {
-  background: var(--bg);
-  box-shadow: inset 4px 0 0 var(--accent);
+  background: var(--surface);
+  box-shadow: inset 3px 0 0 var(--accent);
 }
 
 .request-list .request-url {
   overflow-wrap: anywhere;
+  font-size: 0.875rem;
 }
 
 .request-list time {
-  grid-column: 2;
-  font-size: 0.85rem;
+  font-size: 0.8rem;
   color: var(--muted);
+  white-space: nowrap;
 }
 
 .method {
   font-family: var(--mono);
+  font-size: 0.8rem;
   font-weight: 700;
 }
 
@@ -305,14 +409,41 @@ pre {
 
 /* Request detail */
 
+.detail-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.detail-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .detail h2 {
-  margin-top: 0;
+  margin: 0;
+  font-size: 1.1rem;
   overflow-wrap: anywhere;
 }
 
+.detail h2 .method {
+  font-size: inherit;
+}
+
+.detail > p {
+  margin: 4px 0 0;
+  font-size: 0.875rem;
+}
+
 .detail h3 {
-  margin: 20px 0 8px;
-  font-size: 1rem;
+  margin: 20px 0 6px;
+  font-size: 0.8rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
 }
 
 table {
@@ -322,17 +453,17 @@ table {
 
 th,
 td {
-  padding: 4px 8px;
+  padding: 5px 8px 5px 0;
   text-align: left;
   vertical-align: top;
   border-top: 1px solid var(--border);
   font-family: var(--mono);
-  font-size: 0.9rem;
+  font-size: 0.85rem;
   overflow-wrap: anywhere;
 }
 
 th {
-  width: 35%;
-  font-weight: 600;
+  width: 30%;
+  font-weight: 400;
   color: var(--muted);
 }

@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { api } from '../api.js';
 import { mergeRequests } from '../mergeRequests.js';
+import { toCurl } from '../toCurl.js';
 import RequestDetail from '../components/RequestDetail.jsx';
+import ReplySettings from '../components/ReplySettings.jsx';
 
 const STATUS_TEXT = {
   live: 'Live',
@@ -18,7 +20,9 @@ export default function BinPage() {
   const [selectedId, setSelectedId] = useState(null);
   const [status, setStatus] = useState('reconnecting');
   const [error, setError] = useState('');
-  const [copied, setCopied] = useState(false);
+  // Which Copy button shows "Copied": '' (none), 'url' or 'curl'.
+  const [copied, setCopied] = useState('');
+  const [filter, setFilter] = useState('');
   const sendTestButton = useRef(null);
 
   useEffect(() => {
@@ -65,7 +69,7 @@ export default function BinPage() {
 
   useEffect(() => {
     if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 1500);
+    const timer = setTimeout(() => setCopied(''), 1500);
     return () => clearTimeout(timer);
   }, [copied]);
 
@@ -85,13 +89,18 @@ export default function BinPage() {
   }
 
   const captureUrl = `${window.location.origin}/h/${id}`;
-  const selected = requests.find((request) => request._id === selectedId) ?? requests[0];
   const count = requests.length;
+  // The filter matches method, path and body, ignoring case.
+  const query = filter.trim().toLowerCase();
+  const shown = query
+    ? requests.filter((request) => `${request.method} ${request.url} ${request.body}`.toLowerCase().includes(query))
+    : requests;
+  const selected = shown.find((request) => request._id === selectedId) ?? shown[0];
 
-  function copyUrl() {
+  function copy(text, which) {
     setError('');
-    navigator.clipboard.writeText(captureUrl).then(
-      () => setCopied(true),
+    navigator.clipboard.writeText(text).then(
+      () => setCopied(which),
       (err) => setError(err.message),
     );
   }
@@ -104,7 +113,8 @@ export default function BinPage() {
       body: JSON.stringify({ hello: 'from Hookshot' }),
     })
       .then(async (res) => {
-        if (res.ok) return;
+        // The bin's reply can have any status, so this header, not res.ok, says the request was captured.
+        if (res.headers.has('Hookshot-Request-Id')) return;
         const data = await res.json().catch(() => null);
         throw new Error(data?.error ?? `Request failed (${res.status})`);
       })
@@ -117,8 +127,21 @@ export default function BinPage() {
       () => {
         setRequests([]);
         setSelectedId(null);
+        setFilter('');
         // Clear requests is about to be disabled, which would drop keyboard focus to the page.
         sendTestButton.current.focus();
+      },
+      (err) => setError(err.message),
+    );
+  }
+
+  function deleteRequest(requestId) {
+    setError('');
+    api(`/bins/${id}/requests/${requestId}`, { method: 'DELETE' }).then(
+      () => {
+        setRequests((prev) => prev.filter((request) => request._id !== requestId));
+        // The last request's Delete button is about to disappear, which would drop keyboard focus to the page.
+        if (requests.length === 1) sendTestButton.current.focus();
       },
       (err) => setError(err.message),
     );
@@ -135,8 +158,10 @@ export default function BinPage() {
 
   return (
     <main className="page">
+      <Link to="/" className="back-link">
+        ← All bins
+      </Link>
       <header className="bin-header">
-        <Link to="/">← All bins</Link>
         <h1>{bin.name || 'Untitled bin'}</h1>
         <span role="status" className={`status status-${status}`}>
           {STATUS_TEXT[status]}
@@ -147,8 +172,8 @@ export default function BinPage() {
         <label htmlFor="capture-url">Send any HTTP request to this URL</label>
         <div className="url-row">
           <input id="capture-url" readOnly value={captureUrl} onFocus={(event) => event.target.select()} />
-          <button type="button" onClick={copyUrl}>
-            {copied ? 'Copied' : 'Copy'}
+          <button type="button" onClick={() => copy(captureUrl, 'url')}>
+            {copied === 'url' ? 'Copied' : 'Copy'}
           </button>
           <button type="button" ref={sendTestButton} onClick={sendTestRequest}>
             Send test request
@@ -156,6 +181,8 @@ export default function BinPage() {
         </div>
         <pre>{`curl -X POST "${captureUrl}/orders?source=curl" -d "hello=world"`}</pre>
       </section>
+
+      <ReplySettings bin={bin} onSaved={setBin} onError={setError} />
 
       {error && (
         <p role="alert" className="error">
@@ -179,22 +206,50 @@ export default function BinPage() {
         <p className="card muted">Waiting for the first request. Use the button or the curl command above.</p>
       ) : (
         <div className="panes">
-          <ul className="request-list">
-            {requests.map((request) => (
-              <li key={request._id}>
-                <button
-                  type="button"
-                  aria-current={request === selected ? 'true' : undefined}
-                  onClick={() => setSelectedId(request._id)}
-                >
-                  <span className={`method method-${request.method.toLowerCase()}`}>{request.method}</span>
-                  <span className="request-url">{request.url}</span>
-                  <time dateTime={request.createdAt}>{new Date(request.createdAt).toLocaleTimeString()}</time>
+          <div className="list-pane">
+            <label htmlFor="filter" className="sr-only">
+              Filter requests
+            </label>
+            <input
+              id="filter"
+              type="search"
+              placeholder="Filter by method, path or body"
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+            />
+            {shown.length === 0 ? (
+              <p className="muted">No requests match.</p>
+            ) : (
+              <ul className="request-list">
+                {shown.map((request) => (
+                  <li key={request._id}>
+                    <button
+                      type="button"
+                      aria-current={request === selected ? 'true' : undefined}
+                      onClick={() => setSelectedId(request._id)}
+                    >
+                      <span className={`method method-${request.method.toLowerCase()}`}>{request.method}</span>
+                      <span className="request-url">{request.url}</span>
+                      <time dateTime={request.createdAt}>{new Date(request.createdAt).toLocaleTimeString()}</time>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          {selected && (
+            <RequestDetail request={selected}>
+              <div className="detail-actions">
+                {/* Bash quoting: in PowerShell or cmd, the quotes in the copied command mean something else. */}
+                <button type="button" onClick={() => copy(toCurl(selected, captureUrl), 'curl')}>
+                  {copied === 'curl' ? 'Copied' : 'Copy as curl (bash)'}
                 </button>
-              </li>
-            ))}
-          </ul>
-          <RequestDetail request={selected} />
+                <button type="button" className="danger" onClick={() => deleteRequest(selected._id)}>
+                  Delete
+                </button>
+              </div>
+            </RequestDetail>
+          )}
         </div>
       )}
     </main>

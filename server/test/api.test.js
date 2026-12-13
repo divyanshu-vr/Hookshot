@@ -1,6 +1,8 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import Bin from '../src/models/Bin.js';
 import CapturedRequest from '../src/models/CapturedRequest.js';
+import { MAX_BINS_PER_USER } from '../src/routes/bins.js';
 import { MAX_REQUESTS_PER_BIN } from '../src/routes/capture.js';
 import { base, setup, signUp, teardown } from './helpers.js';
 
@@ -84,6 +86,8 @@ test('unknown bins and routes return 404 with the security headers', async () =>
     assert.equal(res.status, 404);
     assert.equal(res.headers.get('x-powered-by'), null);
     assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+    assert.match(res.headers.get('content-security-policy'), /frame-ancestors 'none'|sandbox/);
     assert.equal(typeof (await res.json()).error, 'string');
   }
 });
@@ -220,6 +224,11 @@ test("another user's bin answers 404 everywhere and is left untouched", async ()
     fetch(`${base}/api/bins/${bin._id}/requests`, asOther),
     fetch(`${base}/api/bins/${bin._id}/requests`, { method: 'DELETE', ...asOther }),
     fetch(`${base}/api/bins/${bin._id}/stream`, asOther),
+    fetch(`${base}/api/bins/${bin._id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: other },
+      body: JSON.stringify({ replyStatus: 500, replyBody: 'taken over' }),
+    }),
   ]);
   for (const res of responses) {
     assert.equal(res.status, 404);
@@ -237,4 +246,79 @@ test('ignores an owner chosen by the client', async () => {
   const { status, data: bin } = await createBin({ name: 'x', owner: other.id });
   assert.equal(status, 201);
   assert.equal(bin.owner, user.id);
+});
+
+test('a bin replies with the status and body its owner chose, only ever as JSON or text', async () => {
+  const { data: bin } = await createBin({});
+  const setReply = (reply) =>
+    fetch(`${base}/api/bins/${bin._id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify(reply),
+    });
+
+  // The default reply, with the header the page's test button looks for.
+  const plain = await fetch(`${base}/h/${bin._id}`);
+  assert.equal(plain.status, 200);
+  assert.equal(plain.headers.get('hookshot-request-id'), (await plain.json()).id);
+
+  for (const bad of [
+    { replyStatus: 199, replyBody: '' },
+    { replyStatus: 600, replyBody: '' },
+    { replyStatus: '201', replyBody: '' },
+    { replyStatus: 201.5, replyBody: '' },
+    { replyStatus: 201 },
+    { replyStatus: 201, replyBody: 'a'.repeat(10_001) },
+  ]) {
+    assert.equal((await setReply(bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  }
+
+  const saved = await setReply({ replyStatus: 201, replyBody: '{"received":true}' });
+  assert.equal(saved.status, 200);
+  assert.equal((await saved.json()).replyStatus, 201);
+  const json = await fetch(`${base}/h/${bin._id}`, { method: 'POST', body: 'x' });
+  assert.equal(json.status, 201);
+  assert.match(json.headers.get('content-type'), /^application\/json/);
+  assert.deepEqual(await json.json(), { received: true });
+
+  // HTML the owner typed is sent as plain text, in a sandbox, so it can never run as a page of this site.
+  assert.equal((await setReply({ replyStatus: 500, replyBody: '<script>alert(1)</script>' })).status, 200);
+  const html = await fetch(`${base}/h/${bin._id}`);
+  assert.equal(html.status, 500);
+  assert.match(html.headers.get('content-type'), /^text\/plain/);
+  assert.match(html.headers.get('content-security-policy'), /sandbox/);
+  assert.equal(await html.text(), '<script>alert(1)</script>');
+
+  // All three captures were stored, whatever status the reply had.
+  assert.equal(await CapturedRequest.countDocuments({ binId: bin._id }), 3);
+});
+
+test('deletes one captured request, and only through its own bin', async () => {
+  const { data: bin } = await createBin({});
+  const { data: otherBin } = await createBin({});
+  const { id: keep } = await (await fetch(`${base}/h/${bin._id}/keep`)).json();
+  const { id: remove } = await (await fetch(`${base}/h/${bin._id}/remove`)).json();
+  const del = (binId, requestId) =>
+    fetch(`${base}/api/bins/${binId}/requests/${requestId}`, { method: 'DELETE', headers: { Cookie: cookie } });
+
+  assert.equal((await del(otherBin._id, remove)).status, 404);
+  assert.equal((await del(bin._id, 'not-an-object-id')).status, 404);
+  assert.equal((await del(bin._id, remove)).status, 204);
+  assert.equal((await del(bin._id, remove)).status, 404);
+
+  const left = await (await fetch(`${base}/api/bins/${bin._id}/requests`, { headers: { Cookie: cookie } })).json();
+  assert.deepEqual(
+    left.map((r) => r._id),
+    [keep],
+  );
+});
+
+test(`an account holds at most ${MAX_BINS_PER_USER} bins`, async () => {
+  // Its own user, so the bins the other tests create do not count.
+  const { user: own, cookie: ownCookie } = await signUp();
+  await Bin.insertMany(Array.from({ length: MAX_BINS_PER_USER }, () => ({ owner: own.id })));
+
+  const { status, data } = await createBin({}, ownCookie);
+  assert.equal(status, 409);
+  assert.match(data.error, /Delete one to create another/);
 });

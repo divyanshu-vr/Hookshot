@@ -11,6 +11,13 @@ const binSchema = new mongoose.Schema({
     default: '',
   },
   owner: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  // What every capture is answered with. An empty body keeps the default { ok, id } JSON reply.
+  replyStatus: { type: Number, default: 200, min: 200, max: 599 },
+  replyBody: {
+    type: String,
+    default: '',
+    maxlength: [10_000, 'Reply body must be 10,000 characters or fewer'],
+  },
   createdAt: { type: Date, default: Date.now, expires: 7 * 24 * 60 * 60 },
 });
 

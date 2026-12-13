@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import { api } from '../api.js';
 import { useAuth } from '../auth.jsx';
 
@@ -7,8 +7,6 @@ export default function Header() {
   const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const [error, setError] = useState('');
-
-  if (!user) return null;
 
   function logOut() {
     setError('');
@@ -24,10 +22,17 @@ export default function Header() {
 
   return (
     <header className="site-header">
-      <span>{user.email}</span>
-      <button type="button" onClick={logOut}>
-        Log out
-      </button>
+      <Link to="/" className="brand">
+        Hookshot
+      </Link>
+      {user && (
+        <>
+          <span className="muted">{user.email}</span>
+          <button type="button" onClick={logOut}>
+            Log out
+          </button>
+        </>
+      )}
       {error && (
         <span role="alert" className="error">
           {error}

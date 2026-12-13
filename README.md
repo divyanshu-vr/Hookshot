@@ -2,7 +2,11 @@
 
 A small webhook inspector: create a bin, send any HTTP request to its URL, and watch it appear live in the browser.
 
-![A bin page with captured requests](docs/bin.png)
+**Live app: https://hookshot-pmu7.onrender.com**
+
+**Try the demo:** on the login page, click **Watch a live demo**. There is no sign-up: it creates a throwaway account and a bin, then plays seven real-world requests live, with a narration of each step. It runs on Render's free plan, which sleeps after 15 minutes without visitors, so the first page load can take up to a minute.
+
+![A bin page during the live demo: the narration card, the capture URL, and the requests that have arrived](docs/bin.png)
 
 ## The problem it solves
 
@@ -463,4 +467,46 @@ Accounts checklist:
 
 ## AI development experience
 
-_To be completed by the author._
+I built Hookshot with Code0 as the main assistant, working in its plan mode. For browser testing, which Code0 cannot do, I used Playwright driven by a separate agent (Claude Code).
+
+### 1. Planning the build as gated phases
+
+- **How Code0 helped:** It turned the spec into a five-phase plan: server, tests, client, self-review and README. Each phase listed its files, the exact checks to run and the risks, then stopped for my approval before committing. It asked me to make the decisions instead of guessing: the database (my own MongoDB Atlas URI in `server/.env`, which the agent never reads or prints) and the Vite proxy keys (`'/api/'` and `'/h/'`, so a page such as `/help` is not sent to Express).
+- **What I verified:** I read each phase's plan before approving it, and reviewed the output of its checks before each commit.
+- **Outcome:** Each phase landed as its own commit, merged in pull request #1. Checking one phase at a time was the most useful part: nothing moved on until the previous phase was confirmed.
+
+### 2. Building the API, the database layer and their tests
+
+- **How Code0 helped:** It wrote the Express 5 and Mongoose 9 server: the capture endpoint that stores raw bodies, the JSON API, the Server-Sent Events stream and one error handler. It then wrote API tests with `node:test` that run the real app against a real MongoDB database, with no mocks, and delete only the data they created.
+- **What I verified:** I ran `npm test` twice in a row, so leftover data or open connections would show up, and reviewed the curl checks Code0 ran against the live server for capture, listing, errors and the live stream.
+- **Outcome:** The suite grew with the project. It now has 34 tests (28 server, 6 client), all passing.
+
+### 3. Testing in a real browser, and fixing what it found
+
+- **How Code0 helped:** Code0 cannot drive a browser, so instead of claiming the browser checks passed, it handed me a 17-item checklist to run.
+- **What I verified:** I ran the checklist with Playwright. 15 of the 17 items passed; the other 2 failed only because of one `500` on the first load, which came from Vite's proxy reaching the API server while it was restarting. The run also found two problems the checklist did not cover: a deleted bin kept saying "Live" in other open tabs, and keyboard focus dropped to the page after **Clear requests**.
+- **Outcome:** I took the findings back to Code0. It wrote a revised plan recording my decision on each: deleting a bin now ends its open streams, focus moves to **Send test request**, and the one-off `500` stays a development-only issue. The fix came with a new test, "deleting a bin ends its open streams" (commit `3fcd887`).
+
+### 4. Adding accounts without new dependencies
+
+- **How Code0 helped:** It planned email and password accounts in four phases, and before building it listed every place where the code would differ from the spec. It implemented:
+  - scrypt password hashing, with a random salt for each password;
+  - session tokens stored only as SHA-256 hashes;
+  - a cookie that is `HttpOnly`, `SameSite=Strict` and limited to `/api`, so it is never captured into a bin;
+  - a lockout after five wrong passwords;
+  - per-user bins, where someone else's bin answers `404` exactly like a missing one.
+- **What I verified:** I changed the plan before approving it. The existing tests had to keep passing at the end of every phase, and the login timing test's threshold was relaxed, because the test files run in parallel. I also decided two questions the plan left open: equalising the login time for unknown emails, and ending a user's live streams on logout. The 10 account tests cover each of these.
+- **Outcome:** Merged in pull request #2, together with the later work below.
+
+### Other AI tools, and what is still open
+
+After Code0's phases, I used Claude Code with Playwright for a security review and for the later work, in commits `b14590c` and `d08a87c`:
+
+- per-IP rate limits, security headers and production serving;
+- configurable bin replies, **Copy as curl**, single-request delete and the request filter;
+- the visual restyle;
+- the one-click live demo.
+
+Each piece was checked with new automated tests and in the browser, including in production mode.
+
+The app works end to end, but it has rough edges. The ones I know of are listed under [Known limitations](#known-limitations). I'm happy to go through them, and the trade-offs behind them, in an interview.
